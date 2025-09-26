@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Wellbeing Hub Content Manager</title>
+    <style>
+        :root { --c-blue: #2a76c5; --c-green: #4CAF50; --c-bg: #f7f9fc; --c-border: #dbe2ea; --c-text: #334; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--c-bg); color: var(--c-text); line-height: 1.6; margin: 0; padding: 2rem; }
+        .container { max-width: 900px; margin: 0 auto; background-color: #fff; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        h1, h2 { color: var(--c-blue); border-bottom: 2px solid #eef; padding-bottom: 0.5rem; }
+        label { font-weight: 600; display: block; margin-top: 1rem; margin-bottom: 0.5rem; }
+        input[type="text"], select, textarea { width: 100%; padding: 0.75rem; border: 1px solid var(--c-border); border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
+        textarea { min-height: 150px; white-space: pre; font-family: monospace; }
+        .btn { display: inline-block; background: var(--c-green); color: white; padding: 0.8rem 1.5rem; border: none; border-radius: 8px; font-size: 1.1rem; font-weight: 600; cursor: pointer; }
+        .btn:disabled { background-color: #9E9E9E; cursor: not-allowed; }
+        .radio-group label { display: inline-block; margin-right: 1.5rem; font-weight: normal; }
+        .hidden { display: none; }
+        #status { margin-top: 1.5rem; padding: 1rem; border-radius: 8px; font-weight: 600; text-align: center; }
+        .status-success { background-color: #E8F5E9; color: #388E3C; }
+        .status-error { background-color: #FFEBEE; color: #C62828; }
+        p.instructions { background-color: #e9f1f9; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; border-left: 4px solid var(--c-blue); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🌿 Wellbeing Hub Content Manager</h1>
+    <form id="content-form">
+        <h2>Step 1: Choose an Action</h2>
+        <div class="radio-group">
+            <label><input type="radio" name="action" value="new" checked> Create New Folder</label>
+            <label><input type="radio" name="action" value="existing"> Add to Existing Folder</label>
+        </div>
+
+        <div id="new-folder-fields">
+            <h2>Step 2: New Folder Details</h2>
+            <label for="folder-name">Folder Name</label> <input type="text" id="folder-name" required>
+            <label for="folder-emoji">Folder Emoji</label> <input type="text" id="folder-emoji" required>
+        </div>
+
+        <div id="existing-folder-fields" class="hidden">
+            <h2>Step 2: Select Existing Folder</h2>
+            <select id="existing-folder-select" required></select>
+        </div>
+
+        <h2>Step 3: Add Content</h2>
+        <p class="instructions">Format: One item per line. Use a pipe <code>|</code> to separate the Title and the URL.</p>
+        <label for="video-content">Videos (Title | YouTube URL)</label>
+        <textarea id="video-content" placeholder="A 5-Minute Guide to Breathing | https://www.youtube.com/watch?v=z6X5oEIg6Ak"></textarea>
+        <label for="article-content">Articles (Title | Web URL)</label>
+        <textarea id="article-content" placeholder="What is Mindfulness? | https://www.mindful.org/what-is-mindfulness/"></textarea>
+        
+        <button type="submit" id="submit-btn" class="btn" style="margin-top: 2rem;">Update Website</button>
+    </form>
+    <div id="status" class="hidden"></div>
+</div>
+
+<script>
+    // =======================================================
+    // CONFIGURATION: URL for the Google Apps Script Backend
+    // =======================================================
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyFXYx1lZHHPl09sTUt1036GAbSk_IVlRNdQxgxjoCsi32t4YTgoSSURzxsGwvkPSJVUQ/exec';
+
+    // DOM Elements
+    const form = document.getElementById('content-form');
+    const actionRadios = document.querySelectorAll('input[name="action"]');
+    const newFolderFields = document.getElementById('new-folder-fields');
+    const existingFolderFields = document.getElementById('existing-folder-fields');
+    const folderNameInput = document.getElementById('folder-name');
+    const folderEmojiInput = document.getElementById('folder-emoji');
+    const existingFolderSelect = document.getElementById('existing-folder-select');
+    const statusDiv = document.getElementById('status');
+    const submitBtn = document.getElementById('submit-btn');
+
+    window.addEventListener('load', () => {
+        fetch('index.html')
+            .then(response => {
+                if (!response.ok) throw new Error('Could not load index.html to find folders.');
+                return response.text();
+            })
+            .then(html => {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                const folders = Array.from(doc.querySelectorAll('.folder-card p')).map(p => p.textContent.trim());
+                populateFolders(folders.sort());
+            })
+            .catch(err => {
+                console.error(err);
+                existingFolderSelect.innerHTML = `<option value="">Error loading folders</option>`;
+            });
+    });
+    
+    function populateFolders(folders) {
+        existingFolderSelect.innerHTML = '<option value="">-- Select a Folder --</option>';
+        folders.forEach(name => {
+            if (name && name !== 'Affirmation Cards') {
+               const option = new Option(name, name);
+               existingFolderSelect.add(option);
+            }
+        });
+    }
+
+    actionRadios.forEach(radio => {
+        radio.addEventListener('change', e => {
+            const isNew = e.target.value === 'new';
+            newFolderFields.classList.toggle('hidden', !isNew);
+            existingFolderFields.classList.toggle('hidden', isNew);
+            folderNameInput.required = isNew;
+            folderEmojiInput.required = isNew;
+            existingFolderSelect.required = !isNew;
+        });
+    });
+
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Updating...';
+        statusDiv.className = 'hidden';
+        
+        const action = document.querySelector('input[name="action"]:checked').value;
+        const folderName = (action === 'new') ? folderNameInput.value.trim() : existingFolderSelect.value;
+        if (!folderName) {
+            alert('Please select or enter a folder name.');
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Update Website';
+            return;
+        }
+
+        const formData = {
+            action: action,
+            folderName: folderName,
+            folderEmoji: folderEmojiInput.value.trim(),
+            videos: parseContent(document.getElementById('video-content').value, 'video'),
+            articles: parseContent(document.getElementById('article-content').value, 'article')
+        };
+        
+        fetch(APPS_SCRIPT_URL, {
+            method: 'POST',
+            body: JSON.stringify(formData),
+            headers: { 'Content-Type': 'application/json' }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                onSuccess(data.message);
+                form.reset();
+            } else {
+                throw new Error(data.message || 'Unknown error from the script.');
+            }
+        })
+        .catch(error => onFailure(error));
+    });
+
+    function parseContent(content, type) {
+        return content.trim().split('\n').filter(line => line.includes('|')).map(line => {
+            const [title, url] = line.split('|').map(s => s.trim());
+            const videoId = (type === 'video') ? (url.match(/(?:v=|\/embed\/|\.be\/)([\w-]+)/) || [])[1] : null;
+            return { title, url, id: videoId };
+        }).filter(item => item.title && item.url && (type === 'article' || (type === 'video' && item.id)));
+    }
+
+    function onSuccess(message) {
+        statusDiv.textContent = message;
+        statusDiv.className = 'status-success';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Update Website';
+    }
+
+    function onFailure(error) {
+        statusDiv.textContent = 'Error: ' + error.message;
+        statusDiv.className = 'status-error';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Update Website';
+    }
+</script>
+</body>
+</html>
