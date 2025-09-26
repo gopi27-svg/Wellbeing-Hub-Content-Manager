@@ -39,7 +39,9 @@
 
         <div id="existing-folder-fields" class="hidden">
             <h2>Step 2: Select Existing Folder</h2>
-            <select id="existing-folder-select" required></select>
+            <select id="existing-folder-select" required>
+                <option value="">Loading folders...</option>
+            </select>
         </div>
 
         <h2>Step 3: Add Content</h2>
@@ -71,31 +73,33 @@
     const statusDiv = document.getElementById('status');
     const submitBtn = document.getElementById('submit-btn');
 
+    // =======================================================
+    // CORRECTED LOGIC: Fetch folders from the Apps Script
+    // =======================================================
     window.addEventListener('load', () => {
-        fetch('index.html')
-            .then(response => {
-                if (!response.ok) throw new Error('Could not load index.html to find folders.');
-                return response.text();
-            })
-            .then(html => {
-                const parser = new DOMParser();
-                const doc = parser.parseFromString(html, 'text/html');
-                const folders = Array.from(doc.querySelectorAll('.folder-card p')).map(p => p.textContent.trim());
-                populateFolders(folders.sort());
+        if (APPS_SCRIPT_URL.includes('PASTE_YOUR')) return;
+        
+        fetch(APPS_SCRIPT_URL + '?action=getFolders')
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    populateFolders(data.folders);
+                } else {
+                    throw new Error(data.message || 'Failed to get folders from script.');
+                }
             })
             .catch(err => {
                 console.error(err);
                 existingFolderSelect.innerHTML = `<option value="">Error loading folders</option>`;
+                onFailure({ message: 'Could not load folders from the backend. Check the Apps Script deployment and GitHub settings.' });
             });
     });
     
     function populateFolders(folders) {
         existingFolderSelect.innerHTML = '<option value="">-- Select a Folder --</option>';
         folders.forEach(name => {
-            if (name && name !== 'Affirmation Cards') {
-               const option = new Option(name, name);
-               existingFolderSelect.add(option);
-            }
+            const option = new Option(name, name);
+            existingFolderSelect.add(option);
         });
     }
 
@@ -145,7 +149,7 @@
                 onSuccess(data.message);
                 form.reset();
             } else {
-                throw new Error(data.message || 'Unknown error from the script.');
+                throw new Error(data.message || 'An unknown error occurred in the script.');
             }
         })
         .catch(error => onFailure(error));
